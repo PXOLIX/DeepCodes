@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Happy Community - Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#1e1f23;color:#d8d9dc;font:12px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+#app{display:grid;height:100%;grid-template-rows:26px 76px 1fr 150px;grid-template-columns:230px 1fr 250px}
+.title{grid-column:1/4;background:#2b2d33;display:flex;align-items:center;padding:0 10px;gap:16px;border-bottom:1px solid #111}
+.title b{color:#fff}.title span{opacity:.75}
+.ribbon{grid-column:1/4;background:#33353c;display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid #111;align-items:center}
+.tool{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 10px;border-radius:4px;font-size:11px;cursor:default}
+.tool i{font-style:normal;font-size:22px}
+.tool.on{background:#0a84ff55;outline:1px solid #0a84ff}
+.sep{width:1px;align-self:stretch;background:#555;margin:0 6px}
+.panel{background:#26282d;border:1px solid #111;display:flex;flex-direction:column;min-height:0}
+.panel h4{background:#34363d;padding:4px 8px;font-weight:600;color:#fff;font-size:12px}
+.panel .body{overflow:auto;padding:6px;flex:1}
+#left{grid-row:3;grid-column:1}#right{grid-row:3;grid-column:3}
+#center{grid-row:3;grid-column:2;position:relative;background:#000;overflow:hidden}
+#out{grid-row:4;grid-column:1/4}
+canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;top:10px;left:10px;background:#000a;padding:8px 12px;border-radius:6px;line-height:1.6;font-size:13px}
+#hud b{color:#ffd54a}
+#bar{height:8px;background:#444;border-radius:4px;margin-top:4px;overflow:hidden;width:170px}
+#bar div{height:100%;width:0;background:linear-gradient(90deg,#35d36b,#ffd54a);transition:width .6s}
+#code{position:absolute;right:10px;bottom:10px;width:340px;max-height:46%;background:#1b1c20ee;border:1px solid #444;border-radius:6px;font:11.5px/1.5 Consolas,monospace;overflow:hidden}
+#code .tab{background:#34363d;padding:3px 8px;color:#fff;font-family:"Segoe UI"}
+#code pre{padding:8px;white-space:pre-wrap;color:#cfd1d6;min-height:120px}
+.kw{color:#ff7ab2}.str{color:#f9b45c}.cm{color:#6c9a6c}.fn{color:#6bd3ff}
+.tree div{padding:1px 0;white-space:nowrap}
+.tree .c{margin-left:14px}
+.tree .new{animation:fl 1.2s}
+@keyframes fl{from{background:#0a84ff88}to{background:transparent}}
+.prop{display:flex;justify-content:space-between;padding:2px 4px;border-bottom:1px solid #2f3137}
+.prop span:first-child{opacity:.7}
+#log div{font:11.5px Consolas,monospace;padding:1px 0}
+.i{color:#d8d9dc}.w{color:#ffcc55}.s{color:#6ee27d}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#35d36b;color:#052;padding:8px 18px;border-radius:20px;font-weight:700;font-size:14px;opacity:0;transition:.4s;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="app">
+ <div class="title"><b>Happy Community</b><span>File</span><span>Edit</span><span>View</span><span>Model</span><span>Test</span><span>Plugins</span><span style="margin-left:auto">● Auto-saved</span></div>
+ <div class="ribbon">
+  <div class="tool on"><i>🖱️</i>Select</div><div class="tool"><i>✥</i>Move</div><div class="tool"><i>⤢</i>Scale</div><div class="tool"><i>⟳</i>Rotate</div>
+  <div class="sep"></div>
+  <div class="tool"><i>🧱</i>Part</div><div class="tool"><i>🏠</i>Model</div><div class="tool"><i>🌳</i>Terrain</div><div class="tool"><i>💡</i>Lighting</div>
+  <div class="sep"></div>
+  <div class="tool"><i>▶️</i>Play</div><div class="tool"><i>👥</i>Team Test</div><div class="tool"><i>📜</i>Script</div>
+ </div>
+ <div class="panel" id="left"><h4>Explorer</h4><div class="body tree" id="tree"><div>▾ 🎮 Workspace</div></div></div>
+ <div id="center"><canvas id="cv"></canvas>
+  <div id="hud">🏘️ <b>Happy Community</b><br>ผู้อยู่อาศัย: <b id="pop">0</b> &nbsp; ความสุข: <b id="hap">0</b>%<div id="bar"><div></div></div></div>
+  <div id="code"><div class="tab">📜 BuildTown.lua</div><pre id="pre"></pre></div>
+  <div id="toast"></div>
+ </div>
+ <div class="panel" id="right"><h4>Properties</h4><div class="body" id="props"></div></div>
+ <div class="panel" id="out"><h4>Output</h4><div class="body" id="log"></div></div>
+</div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+function fit(){cv.width=cv.clientWidth*devicePixelRatio;cv.height=cv.clientHeight*devicePixelRatio}
+addEventListener('resize',fit);fit();
+const TW=64,TH=32,UH=30,N=14;
+let objs=[],t0=performance.now(),speed=1,chr=null,mood=0;
+const now=()=>(performance.now()-t0);
+function box(o){o.t=now();objs.push(o);return o}
+function shade(c,k){return c.map(v=>Math.max(0,Math.min(255,v*k|0)))}
+const rgb=c=>`rgb(${c[0]},${c[1]},${c[2]})`;
+function iso(x,y,z){const w=cv.width,h=cv.height,s=Math.min(w/(N*TW*1.15),h/(N*TH*1.55));return[w/2+(x-y)*TW/2*s,h*0.2+(x+y)*TH/2*s-z*UH*s,s]}
+function drawBox(o,drop){
+ const{x,y,w,d,h,c}=o,z=(o.z||0)+drop;
+ const P=(a,b,e)=>iso(x+a,y+b,z+e);
+ const tp=[P(0,0,h),P(w,0,h),P(w,d,h),P(0,d,h)];
+ const L=[P(0,d,h),P(w,d,h),P(w,d,0),P(0,d,0)];
+ const R=[P(w,0,h),P(w,d,h),P(w,d,0),P(w,0,0)];
+ const f=(pts,col)=>{ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=rgb(col);ctx.fill()};
+ f(L,shade(c,.72));f(R,shade(c,.55));f(tp,shade(c,1.05));
+ if(o.sel){ctx.strokeStyle='#0a84ff';ctx.lineWidth=3;ctx.beginPath();tp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.stroke()}
+}
+const G=[110,200,90],ROAD=[80,82,90],H=[[240,110,100],[250,200,90],[110,170,240],[190,130,230],[250,150,190]];
+function sky(){const k=Math.min(1,Math.max(0,(now()-70000)/20000));
+ const g=ctx.createLinearGradient(0,0,0,cv.height);
+ g.addColorStop(0,`rgb(${120+k*100|0},${190-k*70|0},${255-k*140|0})`);g.addColorStop(1,`rgb(${200+k*50|0},${230-k*70|0},${255-k*120|0})`);
+ ctx.fillStyle=g;ctx.fillRect(0,0,cv.width,cv.height)}
+function frame(){
+ const T=now();sky();
+ const list=objs.slice().sort((a,b)=>(a.x+a.y+(a.w+a.d)/2+(a.z||0)*.01)-(b.x+b.y+(b.w+b.d)/2+(b.z||0)*.01));
+ const chrDepth=chr?chr.x+chr.y:-1;let chrDone=!chr;
+ for(const o of list){
+  if(!chrDone&&o.x+o.y+(o.w+o.d)/2>chrDepth+0.6){drawChr();chrDone=true}
+  const a=Math.min(1,(T-o.t)/500);if(a<=0)continue;
+  const e=1-Math.pow(1-a,3);ctx.globalAlpha=a;drawBox(o,(1-e)*8);ctx.globalAlpha=1}
+ if(!chrDone)drawChr();
+ if(chr&&chr.say&&T<chr.sayUntil)bubble();
+ requestAnimationFrame(frame)}
+function drawChr(){const c=chr,T=now();const sw=Math.sin(T/120)*(c.moving?1:0)*.12;
+ const parts=[[.30+sw,.35,0,.18,.18,.35,[60,60,70]],[.52-sw,.35,0,.18,.18,.35,[60,60,70]],[.28,.30,.35,.46,.28,.45,[40,120,240]],[.28,.30,.80,.46,.28,.0,[0,0,0]],[.14,.34,.38,.14,.2,.38,[250,210,60]],[.76,.34,.38,.14,.2,.38,[250,210,60]],[.34,.34,.80,.34,.22,.30,[250,220,70]]];
+ for(const p of parts){if(!p[5])continue;drawBox({x:c.x+p[0],y:c.y+p[1],z:p[2]+Math.abs(sw)*.3,w:p[3],d:p[4],h:p[5],c:p[6]},0)}
+ const[px,py,s]=iso(c.x+.5,c.y+.45,1.45);ctx.font=`bold ${12*s*1.3|0}px Segoe UI`;ctx.textAlign='center';ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeText(c.name,px,py);ctx.fillText(c.name,px,py)}
+function bubble(){const[px,py,s]=iso(chr.x+.5,chr.y+.45,1.9);const f=14*s*1.3|0;ctx.font=`${f}px Segoe UI`;const w=ctx.measureText(chr.say).width+20;
+ ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(px-w/2,py-f*2.3,w,f*1.8,8);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.fillText(chr.say,px,py-f*1.05)}
+function tree(x,y){box({x:x+.4,y:y+.4,w:.2,d:.2,h:.7,c:[120,80,50],name:'Trunk'});box({x:x+.15,y:y+.15,z:.7,w:.7,d:.7,h:.8,c:[50,160,70],name:'Leaves'})}
+function house(x,y,i,n){const c=H[i%H.length];
+ box({x,y,w:2,d:2,h:1.1,c,name:'House'+n});box({x:x-.1,y:y-.1,z:1.1,w:2.2,d:2.2,h:.35,c:shade(c,.6)});box({x:x+.25,y:y+.25,z:1.45,w:1.5,d:1.5,h:.35,c:shade(c,.55)});
+ box({x:x+.75,y:y+2,w:.5,d:.05,h:.6,c:[110,70,40]});box({x:x+1.4,y:y+2,w:.35,d:.05,h:.4,c:[180,230,255]})}
+function lamp(x,y){box({x:x+.4,y:y+.4,w:.12,d:.12,h:1,c:[60,60,60]});box({x:x+.3,y:y+.3,z:1,w:.32,d:.32,h:.25,c:[255,230,120]})}
+function flower(x,y){const cs=[[255,90,120],[255,220,60],[255,255,255],[190,110,255]];box({x:x+.3,y:y+.3,w:.25,d:.25,h:.28,c:cs[(x*3+y)%4]})}
+const step=[];const S=(ms,fn)=>step.push([ms,fn]);
+let gx=0;
+S(500,()=>{for(let x=0;x<N;x++)for(let y=0;y<N;y++)objs.push({x,y,w:1,d:1,h:.25,c:(x+y)%2?G:shade(G,.95),t:now()-(x+y)*40+ (x+y)*40,name:'Baseplate'});add('Baseplate',1);log('Baseplate inserted (14x14)','s');code('local plate = Instance.new("Part")\nplate.Name = "Baseplate"\nplate.Size = Vector3.new(512, 4, 512)\nplate.Anchored = true\nplate.Parent = workspace',"Baseplate")});
+S(4500,()=>{for(let i=0;i<N;i++){box({x:i,y:6,z:.25,w:1,d:2,h:.04,c:ROAD,name:'Road'});if(i>=0&&i<N)box({x:6,y:i,z:.25,w:2,d:1,h:.05,c:ROAD})}add('Roads',1);log('Generating road network...','i');code('for i = 1, 14 do\n  local road = Instance.new("Part")\n  road.Material = Enum.Material.Asphalt\n  road.Position = Vector3.new(i*8, 1, 48)\n  road.Parent = workspace.Roads\nend',"Road")});
+S(5500,()=>{box({x:6,y:0,z:.25,w:2,d:1,h:.05,c:ROAD});[[1,1],[1,3.5],[3.5,1],[9,1],[11,1],[9,3.5],[1,9],[3.5,9],[1,11.5],[9,9],[11.5,9],[9,11.5]].forEach((p,i)=>{house(p[0],p[1],i,i+1);});add('Houses (12)',12);log('Houses placed: 12','s');code('local colors = {Color3.fromRGB(240,110,100), ...}\nfor i, spot in ipairs(HouseSpots) do\n  local h = HouseModel:Clone()\n  h:PivotTo(spot)\n  h.Roof.Color = colors[i % #colors + 1]\n  h.Parent = workspace.Houses\nend',"House1")});
+S(7500,()=>{[[4,4],[4,11],[11,4],[8,4],[8,11],[12,12],[0,5],[0,8],[5,12],[13,3]].forEach(p=>tree(p[0],p[1]));add('Trees (10)',10);log('Planting trees... 10 done','i');code('-- Plant trees for a happy community\nfor _, pos in ipairs(TreeSpots) do\n  local tree = TreeTemplate:Clone()\n  tree.Position = pos\n  tree.Parent = workspace.Nature\nend',"Tree")});
+S(5500,()=>{box({x:9.5,y:9.5,z:.1,w:3,d:3,h:.2,c:[70,170,235],name:'Lake'});for(let i=0;i<8;i++)flower(2+i*1.2|0,5);for(let i=0;i<6;i++)flower(7,2+i*2);add('Lake + Flowers',1);log('Terrain: water filled','s');code('Terrain:FillBlock(\n  CFrame.new(0, -4, 0),\n  Vector3.new(24, 8, 24),\n  Enum.Material.Water\n)',"Lake")});
+S(5500,()=>{[[5,5],[5,8],[8,5],[8,8],[3,6],[10,6]].forEach(p=>lamp(p[0],p[1]));add('Street Lamps (6)',6);log('Lighting: StreetLamps online','w');code('for _, lamp in workspace.Lamps:GetChildren() do\n  local light = Instance.new("PointLight")\n  light.Brightness = 2\n  light.Range = 16\n  light.Parent = lamp.Head\nend',"Lamp")});
+S(4000,()=>{objs.push({});objs.pop();box({x:6.2,y:6.2,z:.3,w:1.6,d:1.6,h:.12,c:[255,215,90],name:'SpawnLocation'});add('SpawnLocation',1);log('SpawnLocation set at (0, 1, 0)','i');code('local spawn = Instance.new("SpawnLocation")\nspawn.Position = Vector3.new(48, 1, 48)\nspawn.Parent = workspace',"SpawnLocation")});
+S(3500,()=>{chr={x:6.5,y:6.5,name:'Player1',moving:false};walk();pop(1);log('Player1 joined the game','s');code('game.Players.PlayerAdded:Connect(function(plr)\n  plr.CharacterAdded:Connect(function(char)\n    print(plr.Name .. " joined Happy Community!")\n  end)\nend)',"Player1")});
+S(6000,()=>{chr.say='สวัสดีทุกคน! 👋';chr.sayUntil=now()+3500;pop(3);hap(40);log('NPC villagers spawned: 2','i')});
+S(7000,()=>{chr.say='เมืองนี้น่าอยู่จัง 💖';chr.sayUntil=now()+3500;pop(8);hap(70);toast('🎉 Happy Community — Level 2!');log('Happiness level reached 70%','s')});
+S(9000,()=>{chr.say='ขอบคุณที่สร้างให้นะ 🥰';chr.sayUntil=now()+4000;pop(12);hap(100);toast('🏆 Perfect Community 100%');log('Build complete. Ready to publish to Roblox!','s');code('-- All done! 🎉\nprint("Happy Community is READY")\ngame:Publish()',"Workspace")});
+S(5000,()=>{log('Publishing... 100%','w');toast('✅ Published — Happy Community')});
+function walk(){const path=[[6.5,6.5],[6.5,.5],[6.5,12.5],[.5,6.5],[12.5,6.5],[6.5,6.5]];let i=1,from={x:chr.x,y:chr.y};let last=performance.now();
+ (function tick(){const tgt={x:path[i][0],y:path[i][1]};const dx=tgt.x-chr.x,dy=tgt.y-chr.y,d=Math.hypot(dx,dy);const sp=.05*speed;
+  if(d<.1){i=(i+1)%path.length;chr.moving=false;setTimeout(tick,700);return}
+  chr.moving=true;chr.x+=dx/d*sp;chr.y+=dy/d*sp;requestAnimationFrame(tick)})()}
+function el(id){return document.getElementById(id)}
+function log(m,c){const l=el('log'),d=document.createElement('div');d.className=c;d.textContent=new Date().toLocaleTimeString('th-TH')+'  '+m;l.appendChild(d);l.parentElement.scrollTop=1e9}
+function add(n,q){const d=document.createElement('div');d.className='c new';d.textContent='▸ '+(n.includes('Lamp')?'💡 ':n.includes('House')?'🏠 ':n.includes('Tree')?'🌳 ':'🧱 ')+n;el('tree').appendChild(d);el('tree').parentElement.scrollTop=1e9}
+function code(c,name){const kw=/\b(local|for|do|end|in|function|then|if|ipairs|print)\b/g;let i=0;const pre=el('pre');pre.textContent='';
+ const html=c.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/(--[^\n]*)/g,'<i class=cm>$1</i>').replace(/("[^"]*")/g,'<i class=str>$1</i>').replace(kw,'<i class=kw>$1</i>');
+ const plain=c;let n=0;const iv=setInterval(()=>{n+=2;pre.textContent=plain.slice(0,n)+'▌';if(n>=plain.length){clearInterval(iv);pre.innerHTML=html.replace(/<i class=(\w+)>/g,'<span class=$1>').replace(/<\/i>/g,'</span>')}},18/speed);
+ const p=el('props');p.innerHTML=[['Name',name],['ClassName','Model'],['Anchored','true'],['CanCollide','true'],['Material','Plastic'],['Position','(0, 1, 0)'],['Size','(4, 1, 4)'],['Transparency','0']].map(r=>`<div class=prop><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}
+function pop(n){el('pop').textContent=n}
+function hap(n){el('hap').textContent=n;el('bar').firstChild.style.width=n+'%'}
+function toast(m){const t=el('toast');t.textContent=m;t.style.opacity=1;setTimeout(()=>t.style.opacity=0,2800)}
+log('Happy Community - Studio ready','i');log('Loading place...','i');
+let idx=0;function run(){if(idx>=step.length){setTimeout(()=>{idx=0;run()},60000);return}const[ms,fn]=step[idx++];setTimeout(()=>{fn();run()},ms/speed)}
+run();frame();
+addEventListener('keydown',e=>{if(e.code==='Space'){speed=speed===1?3:1;log('Speed x'+speed,'w')}if(e.key==='f'||e.key==='F')document.documentElement.requestFullscreen?.()});
+</script>
+</body>
+</html>
